@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import dev.zlt.companion.BuildConfig
 import dev.zlt.companion.net.HostValidation
 import dev.zlt.companion.net.RouterCredentials
 import kotlinx.coroutines.flow.Flow
@@ -59,11 +60,13 @@ class SettingsStore(context: Context) {
 
     val settings: Flow<RouterSettings> = store.data.map { prefs ->
         RouterSettings(
-            host = prefs[KEY_HOST] ?: RouterSettings.DEFAULT_HOST,
+            host = prefs[KEY_HOST] ?: BuildConfig.PRESET_HOST.ifEmpty { RouterSettings.DEFAULT_HOST },
             username = prefs[KEY_USERNAME] ?: RouterSettings.DEFAULT_USERNAME,
             // Stored sealed; an unrecoverable value reads back empty, which
             // presents as "not configured" and re-prompts.
-            password = SecretCipher.open(prefs[KEY_PASSWORD].orEmpty()),
+            // Until something is saved, a hand-off build's preset stands in,
+            // so it opens straight onto the router with nothing to type.
+            password = prefs[KEY_PASSWORD]?.let { SecretCipher.open(it) } ?: BuildConfig.PRESET_PASSWORD,
             pollSeconds = prefs[KEY_POLL_SECONDS] ?: RouterSettings.DEFAULT_POLL_SECONDS,
             demoMode = prefs[KEY_DEMO_MODE] ?: false,
             theme = ThemeChoice.entries.firstOrNull { it.name == prefs[KEY_THEME] } ?: ThemeChoice.SYSTEM,

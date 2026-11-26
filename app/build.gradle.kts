@@ -17,6 +17,14 @@ val keystoreProperties = Properties().apply {
 }
 val hasReleaseKeystore = keystoreProperties.getProperty("storeFile") != null
 
+// Optional preset for a hand-off build that opens already connected, e.g.
+//   ./gradlew assembleDebug -Pzlt.presetPassword=... [-Pzlt.presetHost=192.168.0.1]
+// Never commit a value: anything set here is readable by anyone holding the APK.
+fun kotlinString(value: String) =
+    "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$") + "\""
+val presetPassword = (findProperty("zlt.presetPassword") as String?).orEmpty()
+val presetHost = (findProperty("zlt.presetHost") as String?).orEmpty()
+
 android {
     namespace = "dev.zlt.companion"
     compileSdk = 36
@@ -27,6 +35,8 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
+        buildConfigField("String", "PRESET_PASSWORD", kotlinString(presetPassword))
+        buildConfigField("String", "PRESET_HOST", kotlinString(presetHost))
     }
 
     signingConfigs {
@@ -68,6 +78,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     sourceSets {
