@@ -1,5 +1,6 @@
 package dev.zlt.companion.tile
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
 import android.graphics.drawable.Icon
@@ -98,7 +99,9 @@ class SignalTileService : TileService() {
                 ),
             )
         } else {
+            // Gated above: the PendingIntent overload only exists from API 34.
             @Suppress("DEPRECATION")
+            @SuppressLint("StartActivityAndCollapseDeprecated")
             startActivityAndCollapse(intent)
         }
     }

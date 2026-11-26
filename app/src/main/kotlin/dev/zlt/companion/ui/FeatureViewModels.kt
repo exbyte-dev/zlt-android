@@ -10,6 +10,7 @@ import dev.zlt.companion.data.SpeedPhase
 import dev.zlt.companion.data.SpeedResult
 import dev.zlt.companion.data.SpeedTarget
 import dev.zlt.companion.data.SpeedTestFailed
+import dev.zlt.companion.data.SpeedTester
 import dev.zlt.companion.data.UssdCode
 import dev.zlt.companion.net.SmsMessage
 import dev.zlt.companion.net.UssdState
@@ -298,12 +299,14 @@ class SpeedViewModel(application: Application) : AndroidViewModel(application), 
     private val _state = MutableStateFlow(SpeedUiState())
     val state: StateFlow<SpeedUiState> = _state.asStateFlow()
     private var job: Job? = null
+    private var tester: SpeedTester? = null
 
     val targetHost: String get() = target.hostLabel
 
     init {
         onRouterChange(graph) {
             job?.cancel()
+            tester?.cancel()
             _state.value = SpeedUiState()
         }
     }
@@ -313,7 +316,7 @@ class SpeedViewModel(application: Application) : AndroidViewModel(application), 
         job = viewModelScope.launch {
             // Demo mode promises no network traffic, the speed test included.
             val demo = graph.settingsStore.current().demoMode
-            val tester = if (demo) DemoSpeedTester() else HttpSpeedTester(target)
+            val tester = (if (demo) DemoSpeedTester() else HttpSpeedTester(target)).also { tester = it }
             _state.value = SpeedUiState(running = true)
             try {
                 val result = tester.run { phase, partial, live ->
@@ -328,8 +331,13 @@ class SpeedViewModel(application: Application) : AndroidViewModel(application), 
         }
     }
 
+    override fun onCleared() {
+        tester?.cancel()
+    }
+
     override fun stop() {
         job?.cancel()
+        tester?.cancel()
         _state.update { it.copy(running = false, phase = null, live = null) }
     }
 }

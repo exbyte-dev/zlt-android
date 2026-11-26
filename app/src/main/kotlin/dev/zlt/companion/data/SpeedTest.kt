@@ -39,6 +39,9 @@ interface SpeedTester {
      * phase underway and, during transfers, a live Mbps figure.
      */
     suspend fun run(onProgress: (SpeedPhase, SpeedResult, live: Double?) -> Unit): SpeedResult
+
+    /** Aborts any transfer in flight. Cancelling the coroutine alone does not. */
+    fun cancel() {}
 }
 
 /**
@@ -59,7 +62,10 @@ class HttpSpeedTester(
     baseClient: OkHttpClient = OkHttpClient(),
 ) : SpeedTester {
 
+    // Its own dispatcher, so cancel() can abort every transfer this tester
+    // started without touching anything else that shares the base client.
     private val http = baseClient.newBuilder()
+        .dispatcher(okhttp3.Dispatcher())
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
@@ -135,7 +141,9 @@ class HttpSpeedTester(
         return bytes.toDouble() to seconds(started, System.nanoTime())
     }
 
-    private fun <T> call(request: Request, read: (okhttp3.Response) -> T): T = try {
+    override fun cancel() = http.dispatcher.cancelAll()
+
+    private suspend fun <T> call(request: Request, read: (okhttp3.Response) -> T): T = try {
         http.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
                 throw SpeedTestFailed("${target.hostLabel} answered ${response.code}.")
@@ -143,6 +151,9 @@ class HttpSpeedTester(
             read(response)
         }
     } catch (e: IOException) {
+        // A transfer aborted by Stop surfaces as an IOException; that is a
+        // cancellation, not a network fault, and must not be reported as one.
+        coroutineContext.ensureActive()
         throw SpeedTestFailed("Could not reach ${target.hostLabel}. Is the router online?")
     }
 

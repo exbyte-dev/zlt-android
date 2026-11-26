@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The only thing the app stores is the router address and its password. That
-     password is sealed to an Android Keystore key which does not leave the
+<!-- The app stores the router address and password, display preferences and
+     any saved USSD codes. The password is sealed to an Android Keystore key which does not leave the
      device, so a backup copy of the ciphertext would be undecryptable anyway.
      Excluding everything keeps it off cloud backup and out of device transfers. -->
 <data-extraction-rules>

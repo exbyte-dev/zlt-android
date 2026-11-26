@@ -1,40 +1,59 @@
 # Router Signal
 
 An Android companion app for the **ZLT T10D MAX** 4G router. Shows signal
-strength, connection state and the current network mode, and lets you switch
-between network modes. Includes a Quick Settings tile for signal at a glance.
+strength, connection state and the current network mode, switches network
+modes, and reads and sends the router SIM's text messages and USSD codes.
+Includes a Quick Settings tile for signal at a glance.
 
 > **Disclaimer:** This is an independent, reverse-engineered client. It is **not
 > affiliated with, endorsed by, or supported by ZTE, MTN, or any carrier**. The
 > API it talks to is undocumented and can break on a firmware update with no
 > notice.
 
-It is a port of the login and `reqproc` protocol handling from the
+It is a port of the protocol handling and the web dashboard from the
 [`zltrouter`](https://github.com/exbyte-dev/zltrouter) Python project, which is
 where the protocol was reverse-engineered and live-verified. That project's
 `docs/protocol.md` is the reference for anything below.
 
 ## What it does
 
-- One screen: signal strength as bars and a plain word, the dBm figure and the
-  rest of the readings secondary
-- Switch network mode between Automatic, 4G only, 4G and 3G, 3G only, 2G only
-- A Quick Settings tile showing signal strength; tapping it opens the app
-- Router address and password entered in the app and kept on the device
-- A demo mode, so the app can be seen working without a router at all
+Four tabs, matching the web dashboard's, with the signal reading pinned above
+the other three so it stays on screen whichever one is open:
 
-That is the whole of v1. No SMS, no USSD, no speed test — the Python project
-does all of those.
+- **Signal** — strength as bars and a plain word, the dBm figure beside it; the
+  internet connection and network type; the network mode switch (Automatic, 4G,
+  4G/3G, 3G, 2G); a fifteen-minute walk-test graph for finding the best spot for
+  the router; and every reading (RSRP, RSSI, SNR, RSRQ, band, cell, the router's
+  own bars)
+- **Messages** — the router SIM's inbox with an unread count on the tab. Tap to
+  read, reply, mark read or delete; long-press to select several. Compose shows
+  how many SMS parts a message costs, and when one character forces Unicode
+- **USSD** — dial codes and answer interactive menus as a conversation; save the
+  codes you use often as one-tap chips
+- **Speed** — download, upload and ping, measured from the phone (see below)
+
+Plus a light/dark/system theme choice, a choice of refresh rate, a Quick
+Settings tile, and a demo mode so the whole app can be seen working without a
+router at all.
 
 ## Network behaviour
 
-The app talks to your router and to nothing else. There is no analytics, no
-crash reporting and no telemetry, and the dependency list is AndroidX, Kotlin,
-OkHttp and kotlinx-serialization — nothing that reports usage anywhere.
-`INTERNET` is the only permission it declares.
+The app talks to your router and, only when you press **Run test** on the Speed
+tab, to a public speed-test server (`speed.cloudflare.com`, over HTTPS). That
+test is the one exception, it never runs on its own, and it sends nothing about
+you — it downloads and uploads blank bytes and times them. It measures the
+phone's connection, so it measures the router only while the phone is on the
+router's Wi-Fi. A run moves up to about 35 MB.
 
-Demo mode makes no network connections at all. `DemoTransport` is an OkHttp
-interceptor that answers the `reqproc` calls in-process, plugged into the
+There is no analytics, no crash reporting and no telemetry, and the dependency
+list is AndroidX, Kotlin, OkHttp and kotlinx-serialization — nothing that
+reports usage anywhere. `INTERNET` is the only permission it declares. Messages
+are read from the router's SIM through the router; the app never asks for, or
+has, access to the phone's own SMS.
+
+Demo mode makes no network connections at all, the speed test included (its
+figures are simulated). `DemoTransport` is an OkHttp interceptor that answers
+the `reqproc` calls in-process — signal, mode, SMS and USSD — plugged into the
 `baseClient` parameter `ZltClient` already takes — so the login handshake, the
 parsing, the repository and the whole UI run exactly as they do against real
 hardware, which is the point. It exists so the app can be evaluated, and
@@ -124,11 +143,16 @@ and cannot be changed afterwards.
 
 ```
 net/    The protocol port. ZltAuth (login encoding), ZltClient (proc_get,
-        proc_post, session, lockout guard), ZltProtocol (every device-specific
-        constant), HostValidation, DemoTransport (the canned router).
-data/   SettingsStore and the Keystore cipher, RouterRepository, the signal
-        quality thresholds, StatusCache for the tile.
-ui/     Compose screens and the ViewModel.
+        proc_post, session, lockout guard), ZltMessaging (SMS and USSD),
+        ZltCodec (UCS2, GSM7, sms_time, msg_id), ZltProtocol (every
+        device-specific constant), HostValidation, DemoTransport (the canned
+        router).
+data/   SettingsStore and the Keystore cipher, RouterRepository, AppGraph (the
+        one shared repository), the signal quality thresholds, SignalHistory
+        (the walk test), UssdCodeStore, SpeedTest, StatusCache for the tile.
+ui/     Compose: the app shell, one file per tab, Settings, the ViewModels.
+        Each tab is a stateless *Content composable plus a ViewModel that
+        implements its actions interface.
 tile/   The Quick Settings tile.
 ```
 
@@ -159,12 +183,19 @@ and nowhere else.
   If firmware ever refuses a list that long, `snapshot()` notices the mode keys
   missing from the response and re-reads them separately.
 - **With `network_type: No Service` the device still echoes a stale `rssi` and
-  `signalbar`.** Those are ignored for the headline reading and shown only under
-  Details.
+  `signalbar`.** Those are ignored for the headline reading and the walk-test
+  graph, and shown only under Readings.
+- **Every tab shares one client, and so one session** (`AppGraph`). The device
+  keeps one session per login, so a second client logging in for the inbox
+  would end the one the signal poll is using.
+- **The unread count is counted from the inbox rows**, never read from
+  `sms_unread_num`, which was seen reporting 0 with unread rows present.
+- **SMS and USSD polls are bounded by attempt count**, not a wall clock, so
+  they run deterministically under the test dispatcher.
 
 ## Testing
 
-71 unit tests, all on the JVM — no device or emulator needed.
+124 unit tests, all on the JVM — no device or emulator needed.
 
 ```sh
 ./gradlew testDebugUnitTest
@@ -172,7 +203,9 @@ and nowhere else.
 
 `RouterMock` mirrors `tests/router_mock.py` from the Python project, and as
 there it spells out the cmd names rather than importing the constants, so a
-rename breaks a test rather than moving both sides at once.
+rename breaks a test rather than moving both sides at once. The SMS and USSD
+vectors (UCS2 bodies, `sms_time`, the `msg_id` format, the DCS rules) are the
+ones the Python suite pins, so the two ports are held to the same bytes.
 
 ## Known limits
 

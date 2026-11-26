@@ -111,7 +111,7 @@ fun UssdContent(state: UssdUiState, codes: List<UssdCode>, viewModel: UssdAction
                         )
                     } else {
                         AssistChip(
-                            onClick = { input = code.code; viewModel.send(code.code) },
+                            onClick = { viewModel.send(code.code) },
                             enabled = !state.busy,
                             label = { Text("${code.label}  ·  ${code.code}") },
                         )

@@ -1,6 +1,6 @@
 # Privacy Policy — Router Signal
 
-_Last updated: 29 July 2026_
+_Last updated: 26 November 2026_
 
 Router Signal is an app for viewing and changing settings on your own 4G router.
 
@@ -15,7 +15,13 @@ transmitted, sold or shared with anyone, including the developer.
 - The address of your router.
 - The username for your router, if you changed it from the default.
 - The password for your router.
-- How often you would like readings refreshed.
+- How often you would like readings refreshed, and your light or dark theme
+  choice.
+- Any USSD codes you save as shortcuts, with the labels you give them.
+
+Text messages shown in the app are read from your router's SIM card each time
+you open the Messages tab. They are not copied into the app's storage. The app
+has no access to your phone's own text messages.
 
 The password is encrypted with an AES-GCM key generated in the Android Keystore,
 so what is written to storage is meaningless off your device. These settings are
@@ -24,18 +30,24 @@ uninstall the app.
 
 ## Network access
 
-The app connects to one thing: the router at the address you enter, over your
-local network. It cannot be pointed at a public address — addresses outside the
-private ranges are rejected — and it contacts no server belonging to the
-developer or anyone else.
+The app connects to the router at the address you enter, over your local
+network. It cannot be pointed at a public address — addresses outside the
+private ranges are rejected.
 
-Demo mode makes no network connections at all; its readings are generated inside
-the app.
+The one exception is the speed test. Only when you press **Run test**, the app
+downloads and uploads blank data to and from Cloudflare's public speed-test
+service (`speed.cloudflare.com`) over HTTPS and times the transfers. Nothing
+about you or your router is sent. Like any website, that service sees your
+internet connection's IP address; see Cloudflare's own privacy policy. The app
+contacts no server belonging to the developer.
+
+Demo mode makes no network connections at all, the speed test included; its
+readings and results are generated inside the app.
 
 ## Permissions
 
-`INTERNET` is the only permission the app declares, and it is used solely to
-reach your router on your local network.
+`INTERNET` is the only permission the app declares. It is used to reach your
+router on your local network and, when you run it, the speed test.
 
 ## Children
 
