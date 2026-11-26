@@ -116,7 +116,7 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
                     it.copy(
                         refreshing = false,
                         error = if (consecutiveFailures >= StatusUiState.FAIL_THRESHOLD) {
-                            e.message
+                            friendly(e)
                         } else {
                             it.error
                         },
@@ -140,7 +140,7 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
             } catch (e: ZltException) {
                 // Unlike a failed poll this is shown immediately: the user just
                 // pressed something and is owed an answer about it.
-                _state.update { it.copy(changingMode = null, error = e.message) }
+                _state.update { it.copy(changingMode = null, error = friendly(e)) }
             }
         }
     }
