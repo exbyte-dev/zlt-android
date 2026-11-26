@@ -132,36 +132,42 @@ fun HeroCard(status: RouterStatus?, everLoaded: Boolean) {
                     contentDescription = stringResource(
                         R.string.status_bars_description, word, reading.bars, SignalLevel.MAX_BARS,
                     ),
-                    barWidth = 14.dp,
-                    shortestBar = 16.dp,
-                    barStep = 14.dp,
-                    gap = 7.dp,
+                    barWidth = 12.dp,
+                    shortestBar = 14.dp,
+                    barStep = 12.dp,
+                    gap = 6.dp,
                 )
-                Spacer(Modifier.width(24.dp))
+                Spacer(Modifier.width(20.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.hero_signal),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(R.string.hero_signal),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        friendlyNetwork(status.networkType)?.let { network ->
+                            Spacer(Modifier.width(8.dp))
+                            androidx.compose.material3.Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = MaterialTheme.shapes.small,
+                            ) {
+                                Text(
+                                    network,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    }
+                    // One line, always: "Excellent" must never break mid-word.
                     Text(
                         text = word,
-                        style = MaterialTheme.typography.displaySmall,
+                        style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = tint,
+                        maxLines = 1,
+                        softWrap = false,
                     )
-                }
-                friendlyNetwork(status.networkType)?.let { network ->
-                    androidx.compose.material3.Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = MaterialTheme.shapes.small,
-                    ) {
-                        Text(
-                            network,
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        )
-                    }
                 }
             }
             LinearProgressIndicator(
