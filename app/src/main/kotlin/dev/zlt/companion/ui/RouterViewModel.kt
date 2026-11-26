@@ -3,12 +3,13 @@ package dev.zlt.companion.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.zlt.companion.data.AppGraph
 import dev.zlt.companion.data.NetModeState
-import dev.zlt.companion.data.RouterRepository
 import dev.zlt.companion.data.RouterSettings
 import dev.zlt.companion.data.RouterStatus
-import dev.zlt.companion.data.SettingsStore
-import dev.zlt.companion.data.StatusCache
+import dev.zlt.companion.data.SignalHistory
+import dev.zlt.companion.data.SignalSample
+import dev.zlt.companion.data.ThemeChoice
 import dev.zlt.companion.net.NetworkMode
 import dev.zlt.companion.net.ZltException
 import kotlinx.coroutines.Job
@@ -30,6 +31,8 @@ data class StatusUiState(
     val refreshing: Boolean = false,
     /** The mode being applied right now, if any. */
     val changingMode: NetworkMode? = null,
+    /** The walk-test trace, appended on every successful poll. */
+    val history: SignalHistory = SignalHistory(),
 ) {
     companion object {
         /**
@@ -44,9 +47,10 @@ data class StatusUiState(
 
 class RouterViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val settingsStore = SettingsStore(application)
-    private val repository = RouterRepository.from(settingsStore)
-    private val statusCache = StatusCache(application)
+    private val graph = AppGraph.get(application)
+    private val settingsStore = graph.settingsStore
+    private val repository = graph.repository
+    private val statusCache = graph.statusCache
 
     val settings: StateFlow<RouterSettings?> = settingsStore.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -97,6 +101,13 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
                         lastUpdatedEpochMs = System.currentTimeMillis(),
                         everLoaded = true,
                         refreshing = false,
+                        history = it.history.plus(
+                            SignalSample(
+                                atMs = System.currentTimeMillis(),
+                                rsrp = snapshot.status.rsrpDbm?.takeIf { snapshot.status.hasService },
+                                rssi = snapshot.status.rssiDbm?.takeIf { snapshot.status.hasService },
+                            ),
+                        ),
                     )
                 }
             } catch (e: ZltException) {
@@ -146,6 +157,14 @@ class RouterViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setPollSeconds(seconds: Int) {
         viewModelScope.launch { settingsStore.setPollSeconds(seconds) }
+    }
+
+    fun setTheme(theme: ThemeChoice) {
+        viewModelScope.launch { settingsStore.setTheme(theme) }
+    }
+
+    fun dismissError() {
+        _state.update { it.copy(error = null) }
     }
 
     fun setDemoMode(enabled: Boolean) {

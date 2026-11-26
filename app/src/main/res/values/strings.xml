@@ -25,7 +25,13 @@
     <string name="settings_back">Back</string>
     <string name="settings_refresh_rate">Check every</string>
     <string name="settings_seconds">%1$d seconds</string>
-    <string name="settings_privacy_note">This app only talks to your router. It sends nothing anywhere else.</string>
+    <string name="settings_privacy_note">This app talks only to your router. The one exception is the speed test, which reaches a public test server only when you start it. Nothing about you is sent anywhere.</string>
+    <string name="settings_router">Router</string>
+    <string name="settings_display">Display</string>
+    <string name="settings_theme">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
 
     <!-- Status screen -->
     <string name="status_signal">Signal</string>
@@ -47,12 +53,14 @@
     <string name="status_mode_unknown">Not reported</string>
     <string name="status_mode_unrecognised">Router reports \"%1$s\"</string>
     <string name="status_on_now">On %1$s now</string>
-    <string name="status_details">Details</string>
-    <string name="status_details_hide">Hide details</string>
     <string name="status_updated">Updated %1$s</string>
     <string name="status_checking">Checking…</string>
     <string name="status_refresh">Refresh now</string>
     <string name="status_open_data_note">Not signed in to the router, so only the basic readings are shown.</string>
+    <string name="status_open_data_note_reason">Only the basic readings are shown. %1$s</string>
+    <string name="status_band">Band %1$s</string>
+    <string name="unit_dbm_metric">dBm %1$s</string>
+    <string name="readings_title">Readings</string>
 
     <string name="detail_network_type">Network</string>
     <string name="detail_rsrp">RSRP</string>
@@ -63,6 +71,85 @@
     <string name="detail_pci">Cell ID</string>
     <string name="detail_device_bars">Router\'s own bars</string>
     <string name="detail_empty">—</string>
+
+    <!-- Shell -->
+    <string name="tab_signal">Signal</string>
+    <string name="tab_messages">Messages</string>
+    <string name="tab_ussd">USSD</string>
+    <string name="tab_speed">Speed</string>
+    <string name="session_signed_in">Signed in</string>
+    <string name="session_open">Basic readings</string>
+    <string name="session_connecting">Connecting…</string>
+    <string name="session_demo">Demo router</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_dismiss">Dismiss</string>
+    <string name="action_done">Done</string>
+    <string name="action_save">Save</string>
+
+    <!-- Walk test -->
+    <string name="walk_title">Walk test</string>
+    <string name="walk_caption_rsrp">RSRP · RSSI faint · 15 min</string>
+    <string name="walk_caption_rssi">RSSI · 15 min</string>
+    <string name="walk_empty">Collecting readings. Keep the app open and walk around to find the best spot for the router.</string>
+    <string name="walk_description">Signal history graph, %1$d readings</string>
+
+    <!-- Messages -->
+    <string name="sms_new">New message</string>
+    <string name="sms_number">Number</string>
+    <string name="sms_message">Message</string>
+    <string name="sms_send">Send</string>
+    <string name="sms_sending">Sending…</string>
+    <string name="sms_counter">%1$d characters · %2$d part(s) of %3$d</string>
+    <string name="sms_unicode">Unicode</string>
+    <string name="sms_cost_note">Sent from the router\'s SIM, and charged to it at the usual rate per part.</string>
+    <string name="sms_to">To %1$s</string>
+    <string name="sms_reply">Reply</string>
+    <string name="sms_mark_read">Mark read</string>
+    <string name="sms_delete">Delete</string>
+    <string name="sms_delete_one">Delete this message?</string>
+    <string name="sms_delete_many">Delete %1$d messages?</string>
+    <string name="sms_delete_body">They are removed from the router for good. This cannot be undone.</string>
+    <string name="sms_select_all">Select all</string>
+    <string name="sms_selected">%1$d selected</string>
+    <string name="sms_empty">No messages</string>
+    <string name="sms_empty_detail">Texts sent to the router\'s SIM appear here. Pull down to check again.</string>
+
+    <!-- USSD -->
+    <string name="ussd_saved">Saved codes</string>
+    <string name="ussd_manage">Manage</string>
+    <string name="ussd_add">Add code</string>
+    <string name="ussd_add_title">Save a code</string>
+    <string name="ussd_label">Label</string>
+    <string name="ussd_code">Code</string>
+    <string name="ussd_code_placeholder">*310#</string>
+    <string name="ussd_replaces">Replaces the saved code with this label</string>
+    <string name="ussd_remove">Remove %1$s</string>
+    <string name="ussd_send">Send</string>
+    <string name="ussd_reply_placeholder">Reply</string>
+    <string name="ussd_reply_hint">The network is waiting for your reply.</string>
+    <string name="ussd_end">End session</string>
+    <string name="ussd_clear">Clear</string>
+    <string name="ussd_waiting">Waiting for the network…</string>
+    <string name="ussd_empty">Dial a USSD code</string>
+    <string name="ussd_empty_detail">Check balances and buy bundles on the router\'s SIM. Save the codes you use often.</string>
+
+    <!-- Speed test -->
+    <string name="speed_download">Download</string>
+    <string name="speed_upload">Upload</string>
+    <string name="speed_ping">Ping</string>
+    <string name="unit_mbps">Mbps</string>
+    <string name="unit_ms">ms</string>
+    <string name="speed_run">Run test</string>
+    <string name="speed_run_again">Run again</string>
+    <string name="speed_stop">Stop</string>
+    <string name="speed_measuring_ping">Measuring latency…</string>
+    <string name="speed_measuring_down">Downloading…</string>
+    <string name="speed_measuring_up">Uploading…</string>
+    <string name="speed_last_run">Last run at %1$s</string>
+    <string name="speed_not_run">Not run yet</string>
+    <string name="speed_about">About this test</string>
+    <string name="speed_note">Measures this phone\'s connection to %1$s, so connect to the router\'s Wi-Fi first. It only runs when you press the button, and uses up to about 35 MB of data.</string>
+    <string name="speed_demo_note">Demo mode: these results are simulated. Nothing is downloaded or uploaded.</string>
 
     <!-- Quick Settings tile -->
     <string name="tile_label">Router signal</string>

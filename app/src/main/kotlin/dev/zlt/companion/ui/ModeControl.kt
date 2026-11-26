@@ -2,31 +2,35 @@ package dev.zlt.companion.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.zlt.companion.R
 import dev.zlt.companion.data.NetModeState
 import dev.zlt.companion.net.NetworkMode
 
 /**
- * The mode switcher: one chip per BearerPreference the device accepts.
+ * The mode switcher: one segment per BearerPreference the device accepts,
+ * with the web dashboard's short labels so all five fit across a phone.
  *
- * Every chip is disabled while a change is in flight. The device applies the
- * change by re-attaching to the network, so a second request sent underneath
- * the first would race the read-back.
+ * Every segment is disabled while a change is in flight. The device applies
+ * the change by re-attaching to the network, so a second request sent
+ * underneath the first would race the read-back.
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModeControl(
     mode: NetModeState?,
@@ -34,32 +38,31 @@ fun ModeControl(
     onSelect: (NetworkMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier.padding(top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            NetworkMode.entries.forEach { candidate ->
-                FilterChip(
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            val modes = NetworkMode.entries
+            modes.forEachIndexed { index, candidate ->
+                SegmentedButton(
                     selected = mode?.configured == candidate,
-                    onClick = { onSelect(candidate) },
+                    onClick = { if (mode?.configured != candidate) onSelect(candidate) },
                     enabled = changingMode == null,
-                    label = { Text(candidate.label) },
-                    leadingIcon = if (changingMode == candidate) {
-                        {
-                            CircularProgressIndicator(
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(16.dp),
-                            )
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
+                    // No checkmark: it would crowd five segments on a phone.
+                    // The fill already says which one is selected.
+                    icon = {
+                        if (changingMode == candidate) {
+                            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
                         }
-                    } else {
-                        null
                     },
-                )
+                    modifier = Modifier.semantics { contentDescription = candidate.label },
+                ) {
+                    Text(
+                        candidate.shortLabel,
+                        maxLines = 1,
+                        overflow = TextOverflow.Clip,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
             }
         }
         Text(

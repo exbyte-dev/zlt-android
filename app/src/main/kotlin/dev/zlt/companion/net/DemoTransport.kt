@@ -55,6 +55,23 @@ class DemoTransport : Interceptor {
      */
     private var loggedIn = false
 
+    /** How many status reads have been served; drives the gentle jitter. */
+    private var statusReads = 0
+
+    /** The demo inbox, newest first, in the device's own row shape. */
+    private val inbox: MutableList<DemoSms> = mutableListOf(
+        DemoSms("12", "Bank", "Your OTP is 482913. It expires in 10 minutes.", "26,11,26,09,41,10,+1", "1"),
+        DemoSms("11", "+2348012345678", "Running 10 mins late, see you at the gate.", "26,11,25,18,02,44,+1", "1"),
+        DemoSms("10", "131", "Your data plan renews tomorrow. Dial *131# to manage it.", "26,11,24,12,15,03,+1", "0"),
+        DemoSms("9", "+2348098765432", "Thanks! Got it.", "26,11,22,20,30,51,+1", "2"),
+    )
+    private var nextSmsId = 13
+
+    /** USSD session: what the next ussd_data_info read answers. */
+    private var ussdText = ""
+    private var ussdPrompt = false
+    private var ussdFlag = "0"
+
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val body = if (request.method == "POST") handlePost(request) else handleGet(request.url)
@@ -77,15 +94,85 @@ class DemoTransport : Interceptor {
                 "psw_fail_num_str" to ZltProtocol.MAX_LOGIN_COUNT.toString(),
                 "login_lock_time" to ZltProtocol.DEFAULT_LOCK_TIME.toString(),
             )
+            ZltProtocol.SMS_LIST_CMD in cmds -> inboxJson()
+            // Every send and delete lands immediately in demo mode.
+            ZltProtocol.SMS_STATUS_CMD in cmds -> json(ZltProtocol.SMS_STATUS_FIELD to ZltProtocol.SMS_STATUS_DONE)
+            ZltProtocol.USSD_FLAG_KEY in cmds -> json(ZltProtocol.USSD_FLAG_KEY to ussdFlag)
+            ZltProtocol.USSD_DATA_CMD in cmds -> json(
+                ZltProtocol.USSD_DATA_FIELD to ZltCodec.encodeSms(ussdText),
+                ZltProtocol.USSD_ACTION_FIELD to if (ussdPrompt) ZltProtocol.USSD_ACTION_PROMPT else "0",
+                ZltProtocol.USSD_DCS_FIELD to "72",
+            )
             // Authed keys read back empty until logged in, exactly as the
             // device does it, so the repository's fallback path stays real.
-            else -> json(*cmds.map { it to visibleValue(it) }.toTypedArray())
+            else -> {
+                if ("rssi" in cmds) statusReads++
+                json(*cmds.map { it to visibleValue(it) }.toTypedArray())
+            }
         }
     }
 
     private fun visibleValue(key: String): String = when {
         key in ZltProtocol.AUTHED_KEYS && !loggedIn -> ""
+        key in JITTERED -> jittered(values[key].orEmpty())
         else -> values[key].orEmpty()
+    }
+
+    /**
+     * Small wobble around the fixture, so the walk-test graph has something
+     * to draw. The first read is the fixture exactly, and every offset keeps
+     * the reading in the same quality tier.
+     */
+    private fun jittered(raw: String): String {
+        val base = raw.toIntOrNull() ?: return raw
+        val offset = JITTER[(statusReads - 1).coerceAtLeast(0) % JITTER.size]
+        return (base + offset).toString()
+    }
+
+    private fun inboxJson(): String {
+        if (!loggedIn) return "{\"messages\":[]}"
+        return inbox.joinToString(",", "{\"messages\":[", "]}") { sms ->
+            json(
+                "id" to sms.id,
+                "number" to sms.number,
+                "content" to ZltCodec.encodeSms(sms.text),
+                "tag" to sms.tag,
+                "date" to sms.date,
+                "draft_group_id" to "",
+            )
+        }
+    }
+
+    private fun ids(fields: Map<String, String>): Set<String> =
+        fields["msg_id"].orEmpty().split(';').filter { it.isNotEmpty() }.toSet()
+
+    private fun ussd(fields: Map<String, String>) {
+        when (fields[ZltProtocol.USSD_OPERATOR_FIELD]) {
+            ZltProtocol.USSD_OP_SEND -> {
+                val code = fields[ZltProtocol.USSD_SEND_FIELD].orEmpty().trim()
+                if (code.startsWith("*310")) {
+                    ussdText = "Your balance is 1,250.00. Data: 3.2GB, valid until 30/11/2026."
+                    ussdPrompt = false
+                } else {
+                    ussdText = "Demo menu\n1. Check data balance\n2. Buy data\n3. Exit"
+                    ussdPrompt = true
+                }
+                ussdFlag = ZltProtocol.USSD_FLAG_RECEIVED
+            }
+            ZltProtocol.USSD_OP_REPLY -> {
+                when (fields[ZltProtocol.USSD_REPLY_FIELD].orEmpty().trim()) {
+                    "1" -> { ussdText = "You have 3.2GB left, valid until 30/11/2026."; ussdPrompt = false }
+                    "2" -> { ussdText = "Buy data\n1. 1GB for 7 days\n2. 5GB for 30 days\n0. Back"; ussdPrompt = true }
+                    else -> { ussdText = "Thank you. Goodbye."; ussdPrompt = false }
+                }
+                ussdFlag = ZltProtocol.USSD_FLAG_RECEIVED
+            }
+            else -> {
+                ussdText = ""
+                ussdPrompt = false
+                ussdFlag = "0"
+            }
+        }
     }
 
     private fun handlePost(request: Request): String {
@@ -103,6 +190,29 @@ class DemoTransport : Interceptor {
                     values["net_select"] = requested
                     json("result" to ZltProtocol.RESULT_SUCCESS)
                 }
+            }
+            ZltProtocol.GOFORM_SEND_SMS -> {
+                val body = ZltCodec.decodeSms(fields["MessageBody"].orEmpty())
+                inbox.add(
+                    0,
+                    DemoSms((nextSmsId++).toString(), fields["Number"].orEmpty(), body,
+                        fields["sms_time"].orEmpty(), "2"),
+                )
+                json("result" to ZltProtocol.RESULT_SUCCESS)
+            }
+            ZltProtocol.GOFORM_SMS_READ -> {
+                val ids = ids(fields)
+                inbox.replaceAll { if (it.id in ids && it.tag == "1") it.copy(tag = "0") else it }
+                json("result" to ZltProtocol.RESULT_SUCCESS)
+            }
+            ZltProtocol.GOFORM_SMS_DELETE -> {
+                val ids = ids(fields)
+                inbox.removeAll { it.id in ids }
+                json("result" to ZltProtocol.RESULT_SUCCESS)
+            }
+            ZltProtocol.GOFORM_USSD -> {
+                ussd(fields)
+                json("result" to ZltProtocol.RESULT_SUCCESS)
             }
             else -> json("result" to ZltProtocol.RESULT_SUCCESS)
         }
@@ -130,9 +240,20 @@ class DemoTransport : Interceptor {
         }
 
     private fun escape(value: String): String =
-        value.replace("\\", "\\\\").replace("\"", "\\\"")
+        value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
+
+    private data class DemoSms(
+        val id: String,
+        val number: String,
+        val text: String,
+        val date: String,
+        val tag: String,
+    )
 
     companion object {
+        private val JITTERED = setOf("lte_rsrp", "rssi")
+        private val JITTER = intArrayOf(0, -1, 1, -2, 0, 2, 1, -1, 0, -2)
+
         private val JSON = "application/json".toMediaType()
         private const val DEMO_TOKEN = "demo-csrf-token"
         private const val DEMO_NONCE = "demo-nonce"

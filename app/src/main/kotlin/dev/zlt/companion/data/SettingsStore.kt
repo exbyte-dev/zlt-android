@@ -26,6 +26,7 @@ data class RouterSettings(
     val password: String = "",
     val pollSeconds: Int = DEFAULT_POLL_SECONDS,
     val demoMode: Boolean = false,
+    val theme: ThemeChoice = ThemeChoice.SYSTEM,
 ) {
     /**
      * Both an address we will talk to and a password to talk with — or demo
@@ -47,6 +48,9 @@ data class RouterSettings(
     }
 }
 
+/** Light, dark, or whatever the system is set to. */
+enum class ThemeChoice { SYSTEM, LIGHT, DARK }
+
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "router")
 
 class SettingsStore(context: Context) {
@@ -62,6 +66,7 @@ class SettingsStore(context: Context) {
             password = SecretCipher.open(prefs[KEY_PASSWORD].orEmpty()),
             pollSeconds = prefs[KEY_POLL_SECONDS] ?: RouterSettings.DEFAULT_POLL_SECONDS,
             demoMode = prefs[KEY_DEMO_MODE] ?: false,
+            theme = ThemeChoice.entries.firstOrNull { it.name == prefs[KEY_THEME] } ?: ThemeChoice.SYSTEM,
         )
     }
 
@@ -85,7 +90,12 @@ class SettingsStore(context: Context) {
         store.edit { prefs -> prefs[KEY_DEMO_MODE] = enabled }
     }
 
+    suspend fun setTheme(theme: ThemeChoice) {
+        store.edit { prefs -> prefs[KEY_THEME] = theme.name }
+    }
+
     private companion object {
+        val KEY_THEME = stringPreferencesKey("theme")
         val KEY_HOST = stringPreferencesKey("host")
         val KEY_USERNAME = stringPreferencesKey("username")
         val KEY_PASSWORD = stringPreferencesKey("password_sealed")

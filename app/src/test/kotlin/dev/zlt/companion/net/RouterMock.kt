@@ -29,6 +29,23 @@ class RouterMock : AutoCloseable {
     /** Every request the client sent, in order. */
     val requestsSeen: MutableList<RecordedRequest> = mutableListOf()
 
+    /**
+     * cmd -> exact bodies, for aggregate cmds whose answer does not echo the
+     * cmd name (the inbox, the SMS status slot, the USSD reply). Successive
+     * reads take the next body; the last repeats.
+     */
+    private val rawByCmd: MutableMap<String, ArrayDeque<String>> = mutableMapOf()
+
+    fun answer(cmd: String, vararg bodies: String) {
+        rawByCmd[cmd] = ArrayDeque(bodies.toList())
+    }
+
+    /**
+     * key -> successive values for poll loops; each read takes the next one
+     * and the last repeats. Takes precedence over [values].
+     */
+    val sequences: MutableMap<String, ArrayDeque<String>> = mutableMapOf()
+
     private var loginSetsCookie: String? = null
     private var rawGetBody: String? = null
     private var answerAtMostKeys: Int? = null
@@ -98,6 +115,10 @@ class RouterMock : AutoCloseable {
         rawGetBody?.let { return MockResponse().setResponseCode(200).setBody(it) }
 
         val cmd = request.requestUrl?.queryParameter("cmd").orEmpty()
+        rawByCmd[cmd]?.let { queue ->
+            val body = if (queue.size > 1) queue.removeFirst() else queue.first()
+            return MockResponse().setResponseCode(200).setBody(body)
+        }
         val body = when (cmd) {
             "get_random_login" -> jsonOf(mapOf("random_login" to values.getOrDefault("random_login", "")))
             "get_token" -> if (values.containsKey("token")) {
@@ -109,10 +130,21 @@ class RouterMock : AutoCloseable {
                 val keys = cmd.split(",").let { all ->
                     answerAtMostKeys?.let { all.take(it) } ?: all
                 }
-                jsonOf(keys.associateWith { values.getOrDefault(it, "") })
+                jsonOf(keys.associateWith { key -> nextValue(key) })
             }
         }
         return MockResponse().setResponseCode(200).setBody(body)
+    }
+
+    private fun nextValue(key: String): String {
+        val queue = sequences[key] ?: return values.getOrDefault(key, "")
+        return if (queue.size > 1) queue.removeFirst() else queue.firstOrNull().orEmpty()
+    }
+
+    /** The decoded form fields of the [index]th POST. */
+    fun postFields(index: Int): Map<String, String> = postsSeen[index].split('&').associate {
+        java.net.URLDecoder.decode(it.substringBefore('='), "UTF-8") to
+            java.net.URLDecoder.decode(it.substringAfter('=', ""), "UTF-8")
     }
 
     private fun jsonOf(map: Map<String, String>): String =

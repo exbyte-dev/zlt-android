@@ -49,6 +49,82 @@ object ZltProtocol {
      * is only a backstop that triggers one re-login and retry.
      */
     val AUTH_FAIL_MARKERS = setOf("no_session", "session_error", "need_login", "not_login", "-1")
+
+    // --- USSD ----------------------------------------------------------------
+    // Ported from the USSD block at the top of zlt/client.py, which was captured
+    // from the device's own js/service.js and confirmed against the live router.
+
+    const val GOFORM_USSD = "USSD_PROCESS"
+    const val USSD_OPERATOR_FIELD = "USSD_operator"
+    const val USSD_SEND_FIELD = "USSD_send_number"
+    const val USSD_REPLY_FIELD = "USSD_reply_number"
+    const val USSD_OP_SEND = "ussd_send"
+    const val USSD_OP_REPLY = "ussd_reply"
+    const val USSD_OP_CANCEL = "ussd_cancel"
+
+    /** Polled on its own while the network answers. */
+    const val USSD_FLAG_KEY = "ussd_write_flag"
+
+    /** Aggregate cmd; must be requested alone. */
+    const val USSD_DATA_CMD = "ussd_data_info"
+    const val USSD_DATA_FIELD = "ussd_data"
+    const val USSD_ACTION_FIELD = "ussd_action"
+    const val USSD_DCS_FIELD = "ussd_dcs"
+
+    const val USSD_FLAG_RECEIVED = "16"
+    val USSD_FLAG_TIMEOUT = setOf("3", "4", "unknown")
+    val USSD_FLAG_ERRORS = mapOf(
+        "1" to "no service",
+        "2" to "network terminated",
+        "10" to "retry",
+        "41" to "operation not supported",
+        "99" to "unsupported",
+    )
+
+    /** `ussd_action` "1" means the network is waiting for a reply. */
+    const val USSD_ACTION_PROMPT = "1"
+    const val USSD_DCS_UCS2_MASK = 0x0C
+    const val USSD_DCS_UCS2_VALUE = 0x08
+    const val USSD_TIMEOUT_MS = 20_000L
+    const val USSD_POLL_INTERVAL_MS = 1_000L
+
+    // --- SMS -----------------------------------------------------------------
+    // Ported from the SMS block in zlt/client.py; see "SMS (live-verified)" in
+    // docs/protocol.md.
+
+    /** Aggregate cmd that takes its own query parameters alongside `cmd`. */
+    const val SMS_LIST_CMD = "sms_data_total"
+    const val SMS_STATUS_CMD = "sms_cmd_status_info"
+    const val GOFORM_SEND_SMS = "SEND_SMS"
+    const val GOFORM_SMS_READ = "SET_MSG_READ"
+    const val GOFORM_SMS_DELETE = "DELETE_SMS"
+
+    /** Advisory only: the device answers with as many rows as it likes. */
+    val SMS_LIST_PARAMS = linkedMapOf(
+        "page" to "0",
+        "data_per_page" to "500",
+        "mem_store" to "1",
+        "tags" to "10",
+        "order_by" to "order by id desc",
+    )
+
+    const val SMS_TAG_UNREAD = "1"
+    val SMS_TAGS_OUTGOING = setOf("2", "3", "4")
+    const val SMS_NEW_ID = "-1"
+    const val SMS_READ_TAG = "0"
+
+    /** Which `sms_cmd` status slot each operation reports on. */
+    const val SMS_SEND_SLOT = "4"
+    const val SMS_DELETE_SLOT = "6"
+    const val SMS_STATUS_FIELD = "sms_cmd_status_result"
+    const val SMS_STATUS_FAILED = "2"
+    const val SMS_STATUS_DONE = "3"
+
+    /** The stock UI waits this long before its first status poll. */
+    const val SMS_SETTLE_MS = 1_000L
+    const val SMS_TIMEOUT_MS = 30_000L
+    const val SMS_POLL_INTERVAL_MS = 3_000L
+    const val SMS_LIMIT = 200
 }
 
 /**
@@ -59,12 +135,12 @@ object ZltProtocol {
  * Note that 3G is `TD_W`, not `Only_WCDMA` — this is called out explicitly in
  * the Python's protocol notes as a live-verified correction.
  */
-enum class NetworkMode(val value: String, val label: String) {
-    AUTO("NETWORK_auto", "Automatic"),
-    LTE_ONLY("Only_LTE", "4G only"),
-    LTE_3G("TD_W_LTE", "4G and 3G"),
-    WCDMA_ONLY("TD_W", "3G only"),
-    GSM_ONLY("Only_GSM", "2G only");
+enum class NetworkMode(val value: String, val label: String, val shortLabel: String) {
+    AUTO("NETWORK_auto", "Automatic", "Auto"),
+    LTE_ONLY("Only_LTE", "4G only", "4G"),
+    LTE_3G("TD_W_LTE", "4G and 3G", "4G/3G"),
+    WCDMA_ONLY("TD_W", "3G only", "3G"),
+    GSM_ONLY("Only_GSM", "2G only", "2G");
 
     companion object {
         fun fromValue(value: String): NetworkMode? = entries.firstOrNull { it.value == value }
@@ -110,3 +186,9 @@ class LockedOut(
 
 /** The router answered a write with something other than success. */
 class RouterRejected(message: String) : ZltException(message)
+
+/** An SMS could not be read, sent, marked or deleted. */
+class SmsFailed(message: String) : ZltException(message)
+
+/** The device answered a USSD poll in a shape this client does not speak. */
+class UssdFailed(message: String) : ZltException(message)

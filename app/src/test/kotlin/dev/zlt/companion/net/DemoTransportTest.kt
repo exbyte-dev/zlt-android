@@ -57,3 +57,50 @@ class DemoTransportTest {
         assertEquals(NetworkMode.LTE_ONLY, repository().snapshot().mode?.configured)
     }
 }
+
+class DemoMessagingTest {
+    private val client = ZltClient(DemoTransport.CREDENTIALS, baseClient = DemoTransport.okHttpClient())
+    private val fast = PollTiming(settleMs = 0, intervalMs = 1, timeoutMs = 5)
+
+    @Test
+    fun `demo inbox has unread messages`() = runTest {
+        val inbox = client.smsList()
+        assertTrue(inbox.isNotEmpty())
+        assertTrue(inbox.any { it.unread })
+    }
+
+    @Test
+    fun `demo send, mark read and delete all take effect`() = runTest {
+        client.smsSend("12345", "Hello there", fast)
+        val sent = client.smsList().first()
+        assertEquals("Hello there", sent.text)
+        assertTrue(sent.outgoing)
+
+        val unread = client.smsList().filter { it.unread }.map { it.id }
+        client.smsMarkRead(unread)
+        assertTrue(client.smsList().none { it.unread })
+
+        client.smsDelete(listOf(sent.id), fast)
+        assertTrue(client.smsList().none { it.id == sent.id })
+    }
+
+    @Test
+    fun `demo USSD menu goes prompt then complete`() = runTest {
+        assertEquals(UssdState.COMPLETE, client.ussdSend("*310#", fast).state)
+        val menu = client.ussdSend("*123#", fast)
+        assertEquals(UssdState.PROMPT, menu.state)
+        assertTrue(menu.text.contains("\n"))
+        assertEquals(UssdState.COMPLETE, client.ussdReply("1", fast).state)
+    }
+
+    @Test
+    fun `demo signal wobbles but stays in its tier`() = runTest {
+        val repository = RouterRepository(
+            credentialsProvider = { DemoTransport.CREDENTIALS },
+            clientFactory = { client },
+        )
+        val readings = (1..10).map { repository.snapshot().status.reading!! }
+        assertTrue(readings.map { it.dbm }.toSet().size > 1)
+        assertTrue(readings.all { it.level == SignalLevel.EXCELLENT })
+    }
+}

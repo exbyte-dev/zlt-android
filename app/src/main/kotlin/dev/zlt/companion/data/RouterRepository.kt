@@ -6,6 +6,15 @@ import dev.zlt.companion.net.LoginFailed
 import dev.zlt.companion.net.NetworkMode
 import dev.zlt.companion.net.RouterCredentials
 import dev.zlt.companion.net.RouterRejected
+import dev.zlt.companion.net.SmsMessage
+import dev.zlt.companion.net.UssdResult
+import dev.zlt.companion.net.smsDelete
+import dev.zlt.companion.net.smsList
+import dev.zlt.companion.net.smsMarkRead
+import dev.zlt.companion.net.smsSend
+import dev.zlt.companion.net.ussdCancel
+import dev.zlt.companion.net.ussdReply
+import dev.zlt.companion.net.ussdSend
 import dev.zlt.companion.net.ZltClient
 import dev.zlt.companion.net.ZltProtocol
 import kotlinx.coroutines.sync.Mutex
@@ -136,6 +145,27 @@ class RouterRepository(
         }
         return NetModeState.from(client.get(*ZltProtocol.NET_KEYS.toTypedArray()))
     }
+
+    /**
+     * Runs [block] against the current client. SMS and USSD go through here
+     * so they share the status poll's client, and with it its session: a second
+     * client would log in again and the device would end the first session.
+     */
+    suspend fun <T> withClient(block: suspend ZltClient.() -> T): T = client().block()
+
+    suspend fun messages(): List<SmsMessage> = withClient { smsList() }
+
+    suspend fun sendSms(number: String, text: String) = withClient { smsSend(number, text) }
+
+    suspend fun markRead(ids: Collection<String>) = withClient { smsMarkRead(ids) }
+
+    suspend fun deleteSms(ids: Collection<String>) = withClient { smsDelete(ids) }
+
+    suspend fun ussdSend(code: String): UssdResult = withClient { ussdSend(code) }
+
+    suspend fun ussdReply(text: String): UssdResult = withClient { ussdReply(text) }
+
+    suspend fun ussdCancel() = withClient { ussdCancel() }
 
     companion object {
         /**

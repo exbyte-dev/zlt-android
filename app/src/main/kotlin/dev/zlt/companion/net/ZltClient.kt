@@ -70,7 +70,23 @@ class ZltClient(
         vararg cmds: String,
         multi: Boolean? = null,
         extra: Map<String, String> = emptyMap(),
-    ): Map<String, String> {
+    ): Map<String, String> = flatten(getObjectUnlocked(*cmds, multi = multi, extra = extra))
+
+    /**
+     * The same read as [get], without flattening. Needed for the one aggregate
+     * cmd whose answer is not flat: the SMS inbox, `{"messages": [...]}`.
+     */
+    suspend fun getObject(
+        vararg cmds: String,
+        multi: Boolean? = null,
+        extra: Map<String, String> = emptyMap(),
+    ): JsonObject = mutex.withLock { getObjectUnlocked(*cmds, multi = multi, extra = extra) }
+
+    private suspend fun getObjectUnlocked(
+        vararg cmds: String,
+        multi: Boolean? = null,
+        extra: Map<String, String> = emptyMap(),
+    ): JsonObject {
         val query = StringBuilder("isTest=false")
         // The cmd separator goes out percent-encoded as %2C. That is what the
         // Python sends (requests url-encodes commas) and what the device's own
@@ -87,7 +103,7 @@ class ZltClient(
             .headers(deviceHeaders())
             .get()
             .build()
-        return parseFlatJson(execute(request))
+        return parseObject(execute(request))
     }
 
     /**
@@ -223,7 +239,7 @@ class ZltClient(
             .headers(deviceHeaders())
             .post(encoded.toRequestBody(FORM_MEDIA_TYPE))
             .build()
-        return parseFlatJson(execute(request))
+        return flatten(parseObject(execute(request)))
     }
 
     // --- plumbing ------------------------------------------------------------
@@ -249,12 +265,7 @@ class ZltClient(
         }
     }
 
-    /**
-     * The device answers with a flat JSON object of string values. Nested values
-     * (the SMS inbox is the one case) are not used here and flatten to empty
-     * rather than failing the whole read.
-     */
-    private fun parseFlatJson(body: String): Map<String, String> {
+    private fun parseObject(body: String): JsonObject {
         val element = try {
             json.parseToJsonElement(body)
         } catch (e: Exception) {
@@ -263,11 +274,18 @@ class ZltClient(
                     "Check that ${credentials.host} is really the router's address.",
             )
         }
-        val obj = element as? JsonObject ?: throw RouterUnreachable(
+        return element as? JsonObject ?: throw RouterUnreachable(
             "The router sent back an unexpected response.",
         )
-        return obj.mapValues { (_, value) -> (value as? JsonPrimitive)?.content ?: "" }
     }
+
+    /**
+     * The device answers almost every read with a flat object of string values.
+     * Nested values (the SMS inbox is the one case) flatten to empty here rather
+     * than failing the whole read; [getObject] is how they are read.
+     */
+    private fun flatten(obj: JsonObject): Map<String, String> =
+        obj.mapValues { (_, value) -> (value as? JsonPrimitive)?.content ?: "" }
 
     /** quote_plus semantics, matching what Python's requests sends. */
     private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
