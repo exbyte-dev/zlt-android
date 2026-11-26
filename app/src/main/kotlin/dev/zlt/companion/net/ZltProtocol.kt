@@ -173,7 +173,8 @@ class CleartextBlocked(val host: String) : ZltException(
 )
 
 /** Login was rejected, or could not be attempted for want of a password. */
-class LoginFailed(message: String) : ZltException(message)
+/** [rejected] is true when the router turned the password down, as opposed to never being asked. */
+class LoginFailed(message: String, val rejected: Boolean = false) : ZltException(message)
 
 /** Refusing to log in: too few attempts remain before the device locks out. */
 class LockedOut(

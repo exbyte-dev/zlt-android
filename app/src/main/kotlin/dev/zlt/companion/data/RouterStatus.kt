@@ -38,6 +38,9 @@ sealed interface ConnectionState {
     }
 }
 
+/** Why signing in failed, in terms a person can act on. */
+enum class LoginIssue { WRONG_PASSWORD, LOCKED, BUSY, OTHER }
+
 /** One poll's worth of router state. */
 data class RouterStatus(
     val authed: Boolean,
@@ -54,6 +57,12 @@ data class RouterStatus(
     val snr: String,
     val pci: String,
     val connection: ConnectionState,
+    /** Set when sign-in failed; the basic readings still show without it. */
+    val loginIssue: LoginIssue? = null,
+    /** Unused on this router, which reports no error codes; kept for the shared UI. */
+    val loginCode: String? = null,
+    /** Sign-in attempts the router says are left, when it locked us out. */
+    val attemptsLeft: Int? = null,
 ) {
     /** True when the router says it is not attached to any network at all. */
     val hasService: Boolean get() = !networkType.trim().equals(NO_SERVICE, ignoreCase = true)

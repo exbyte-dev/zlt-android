@@ -50,6 +50,21 @@ class RouterRepository(
     // call are atomic with respect to each other. [from] relies on that: it
     // passes demo-ness from one to the other, and an interleaved caller would
     // otherwise be able to pair one poll's flag with another poll's credentials.
+    /** Set by [reset]: the next client may spend the router's last attempt. */
+    private var userAskedToSignIn = false
+
+    /**
+     * Drops the client, and with it any remembered refusal, so the next poll
+     * signs in afresh. For a sign-in the user asked for (saving settings, Try
+     * again): re-saving the *same* password must still get one more attempt,
+     * which comparing credentials alone would never give it.
+     */
+    suspend fun reset() = mutex.withLock {
+        cachedClient = null
+        cachedCredentials = null
+        userAskedToSignIn = true
+    }
+
     private suspend fun client(): ZltClient = mutex.withLock {
         val credentials = credentialsProvider()
         val existing = cachedClient
@@ -59,6 +74,10 @@ class RouterRepository(
             clientFactory(credentials).also {
                 cachedClient = it
                 cachedCredentials = credentials
+                if (userAskedToSignIn) {
+                    it.allowOneLastAttempt()
+                    userAskedToSignIn = false
+                }
             }
         }
     }
@@ -81,6 +100,8 @@ class RouterRepository(
     suspend fun snapshot(): RouterSnapshot {
         val client = client()
         var note: String? = null
+        var issue: LoginIssue? = null
+        var attemptsLeft: Int? = null
         val full = try {
             client.ensureSession()
             client.get(
@@ -89,16 +110,20 @@ class RouterRepository(
             )
         } catch (e: LoginFailed) {
             note = e.message
+            issue = if (e.rejected) LoginIssue.WRONG_PASSWORD else LoginIssue.OTHER
             null
         } catch (e: LockedOut) {
             note = e.message
+            issue = LoginIssue.LOCKED
+            attemptsLeft = e.attemptsRemaining
             null
         }
 
         if (full == null) {
             val open = client.get(*ZltProtocol.OPEN_KEYS.toTypedArray())
             return RouterSnapshot(
-                status = RouterStatus.from(open, authed = false, note = note),
+                status = RouterStatus.from(open, authed = false, note = note)
+                    .copy(loginIssue = issue, attemptsLeft = attemptsLeft),
                 mode = null,
             )
         }

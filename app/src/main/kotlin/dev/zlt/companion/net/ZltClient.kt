@@ -49,6 +49,28 @@ class ZltClient(
 
     private val mutex = Mutex()
 
+    /**
+     * Set once the router rejects the password. This client then never tries
+     * it again: the app polls every few seconds, and retrying a wrong password
+     * on a timer spends the router's five attempts in under a minute. Saving
+     * settings or tapping Try again builds a fresh client.
+     */
+    private var refusal: String? = null
+
+    /** See [allowOneLastAttempt]. */
+    private var lastAttemptAllowed = false
+
+    /**
+     * Lets the next login go ahead with a single attempt left, which the guard
+     * otherwise refuses. Only for a sign-in the user asked for (saving a
+     * password, Try again), never for a poll: without it, a router left on its
+     * last attempt by an earlier wrong password could never be signed in to
+     * from the app again, even with the right one. Consumed by the next login.
+     */
+    fun allowOneLastAttempt() {
+        lastAttemptAllowed = true
+    }
+
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     // --- reads ---------------------------------------------------------------
@@ -161,8 +183,12 @@ class ZltClient(
             throw LoginFailed("No router password saved, so there is nothing to log in with.")
         }
 
+        refusal?.let { throw LoginFailed(it, rejected = true) }
+
         val (remaining, lock) = attemptsRemainingUnlocked()
-        if (remaining < ZltProtocol.MIN_ATTEMPTS_TO_TRY) {
+        val minimum = if (lastAttemptAllowed) 1 else ZltProtocol.MIN_ATTEMPTS_TO_TRY
+        lastAttemptAllowed = false
+        if (remaining < minimum) {
             throw LockedOut(remaining, lock)
         }
 
@@ -183,10 +209,10 @@ class ZltClient(
 
         val result = data["result"]
         if (result !in ZltProtocol.LOGIN_SUCCESS_RESULTS) {
-            throw LoginFailed(
-                "The router rejected the password. $remaining attempt(s) were " +
-                    "remaining before it locks out.",
-            )
+            val reason = "The router rejected the password. $remaining attempt(s) were " +
+                "remaining before it locks out."
+            refusal = reason
+            throw LoginFailed(reason, rejected = true)
         }
         return data
     }

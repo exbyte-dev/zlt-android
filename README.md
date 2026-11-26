@@ -172,6 +172,14 @@ and nowhere else.
   `psw_fail_num_str` (which counts attempts *remaining*, not failures) before
   every login and refuses to try below two. Do not remove this guard, and do not
   debug encoding problems against live hardware.
+- **A rejected password is never retried by itself.** The app polls, so a
+  client that kept retrying would spend all five attempts within a minute. Once
+  the router says no, that client stops trying; saving settings or tapping Try
+  again builds a fresh one for a single attempt.
+- **The last attempt is the user's to spend.** Polls keep the below-two guard,
+  but a sign-in the user asked for may use the final attempt, after the screen
+  warns that a wrong password locks the router for five minutes. Without this, a
+  router left on its last attempt could never be signed in to from the app.
 - **`net_select` is the key that holds the configured mode** on this firmware,
   not `net_select_mode` or `m_netselect_save`, both of which come back empty.
   The fallback order exists for other builds.

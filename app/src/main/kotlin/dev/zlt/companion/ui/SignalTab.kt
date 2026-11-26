@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.zlt.companion.R
 import dev.zlt.companion.data.ConnectionState
+import dev.zlt.companion.data.LoginIssue
 import dev.zlt.companion.data.NetModeState
 import dev.zlt.companion.data.RouterStatus
 import dev.zlt.companion.data.SignalHistory
@@ -68,6 +69,7 @@ fun SignalTab(
     onSelectMode: (NetworkMode) -> Unit,
     onRefresh: () -> Unit,
     onOpenSettings: () -> Unit,
+    onRetrySignIn: () -> Unit,
 ) {
     PullToRefreshBox(
         isRefreshing = state.refreshing && state.everLoaded,
@@ -85,7 +87,9 @@ fun SignalTab(
             HeroCard(status = status, everLoaded = state.everLoaded)
 
             // Signed out still shows the bars; say so once, with the fix.
-            if (status != null && !status.authed) SignInHint(onOpenSettings)
+            if (status != null && !status.authed) {
+                SignInHint(status.loginIssue, status.attemptsLeft, onOpenSettings, onRetrySignIn)
+            }
 
             // Everything a non-technical person never needs, folded away.
             MoreSection {
@@ -202,21 +206,40 @@ private fun InternetLine(connection: ConnectionState) {
     }
 }
 
+/**
+ * Says why sign-in failed and offers the one thing that helps. A wrong
+ * password is never retried by itself (five wrong ones lock the router), so
+ * that case points at Settings; the others offer Try again.
+ */
 @Composable
-private fun SignInHint(onOpenSettings: () -> Unit) {
+private fun SignInHint(issue: LoginIssue?, attemptsLeft: Int?, onOpenSettings: () -> Unit, onRetry: () -> Unit) {
+    val message = when (issue) {
+        LoginIssue.WRONG_PASSWORD -> stringResource(R.string.signin_wrong_password)
+        LoginIssue.LOCKED ->
+            if ((attemptsLeft ?: 0) >= 1) stringResource(R.string.signin_last_attempt)
+            else stringResource(R.string.signin_locked)
+        LoginIssue.BUSY, LoginIssue.OTHER, null -> stringResource(R.string.signin_other)
+    }
     androidx.compose.material3.Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.signin_hint),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f).padding(vertical = 12.dp),
-            )
-            androidx.compose.material3.TextButton(onClick = onOpenSettings) {
-                Text(stringResource(R.string.signin_fix))
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
+            Text(message, style = MaterialTheme.typography.bodyMedium)
+            Row(Modifier.align(Alignment.End)) {
+                if (issue == LoginIssue.WRONG_PASSWORD) {
+                    androidx.compose.material3.TextButton(onClick = onOpenSettings) {
+                        Text(stringResource(R.string.signin_fix_password))
+                    }
+                } else {
+                    androidx.compose.material3.TextButton(onClick = onOpenSettings) {
+                        Text(stringResource(R.string.settings_title))
+                    }
+                    androidx.compose.material3.TextButton(onClick = onRetry) {
+                        Text(stringResource(R.string.signin_retry))
+                    }
+                }
             }
         }
     }
